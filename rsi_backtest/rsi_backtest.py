@@ -8,10 +8,18 @@ Data: BTCUSDT 4h svíčky z Binance
 Strategie: Nakup, když RSI < 30, prodej když RSI > 70 nebo po N barech
 """
 
+import sys
+
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 from datetime import datetime
+
+# --en: English chart labels, saved as rsi_backtest_results_en.png (for the
+# English version of the article). The backtest itself is the same either way.
+EN = "--en" in sys.argv
+label = lambda cs, en: en if EN else cs
+CHART_FILE = 'rsi_backtest_results_en.png' if EN else 'rsi_backtest_results.png'
 
 # =============================================================================
 # Konfigurace
@@ -177,9 +185,9 @@ buy_hold_curve = INITIAL_CAPITAL * (1 + (df['close'].iloc[RSI_PERIOD:] - df['clo
 ax1.plot(df['datetime'].iloc[RSI_PERIOD:], buy_hold_curve.values, label=f'Buy & Hold ({buy_hold_return:+.1f}%)', 
          color='#3498db', linewidth=1.5, alpha=0.7)
 
-ax1.axhline(y=INITIAL_CAPITAL, color='gray', linestyle='--', alpha=0.5, label='Počáteční kapitál')
-ax1.set_ylabel('Kapitál ($)')
-ax1.set_title('Equity křivka')
+ax1.axhline(y=INITIAL_CAPITAL, color='gray', linestyle='--', alpha=0.5, label=label('Počáteční kapitál', 'Starting capital'))
+ax1.set_ylabel(label('Kapitál ($)', 'Capital ($)'))
+ax1.set_title(label('Equity křivka', 'Equity curve'))
 ax1.legend(loc='upper left')
 ax1.grid(True, alpha=0.3)
 ax1.fill_between(equity_dates, equity_curve, INITIAL_CAPITAL, 
@@ -192,8 +200,8 @@ ax1.fill_between(equity_dates, equity_curve, INITIAL_CAPITAL,
 # 2. Cena BTC
 ax2 = axes[1]
 ax2.plot(df['datetime'], df['close'], color='#f39c12', linewidth=0.8)
-ax2.set_ylabel('BTC Cena ($)')
-ax2.set_title('BTCUSDT cena')
+ax2.set_ylabel(label('BTC Cena ($)', 'BTC price ($)'))
+ax2.set_title(label('BTCUSDT cena', 'BTCUSDT price'))
 ax2.grid(True, alpha=0.3)
 
 # Označení obchodů
@@ -211,15 +219,15 @@ ax3.axhline(y=50, color='gray', linestyle=':', alpha=0.5)
 ax3.fill_between(df['datetime'], df['rsi'], RSI_OVERSOLD, 
                   where=df['rsi'] < RSI_OVERSOLD, color='green', alpha=0.3)
 ax3.set_ylabel('RSI')
-ax3.set_xlabel('Datum')
-ax3.set_title('RSI indikátor')
+ax3.set_xlabel(label('Datum', 'Date'))
+ax3.set_title(label('RSI indikátor', 'RSI indicator'))
 ax3.set_ylim(0, 100)
 ax3.legend(loc='upper right')
 ax3.grid(True, alpha=0.3)
 
 plt.tight_layout()
-plt.savefig('rsi_backtest_results.png', dpi=150, bbox_inches='tight')
-print(f"\n📊 Graf uložen: rsi_backtest_results.png")
+plt.savefig(CHART_FILE, dpi=150, bbox_inches='tight')
+print(f"\n📊 Graf uložen: {CHART_FILE}")
 
 # =============================================================================
 # Závěr

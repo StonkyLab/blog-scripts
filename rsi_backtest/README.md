@@ -14,4 +14,4 @@ cd rsi_backtest
 python rsi_backtest.py
 ```
 
-Skript načítá přiložený `BTCUSDT.csv`, vypíše výsledky a uloží graf do `rsi_backtest_results.png`. Bez grafického prostředí ho spusťte pomocí `MPLBACKEND=Agg python rsi_backtest.py`.
+Skript načítá přiložený `BTCUSDT.csv`, vypíše výsledky a uloží graf do `rsi_backtest_results.png`. S parametrem `--en` má graf anglické popisky a uloží se do `rsi_backtest_results_en.png`. Bez grafického prostředí ho spusťte pomocí `MPLBACKEND=Agg python rsi_backtest.py`.
