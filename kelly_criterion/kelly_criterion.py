@@ -2,9 +2,10 @@
 """
 Kelly kritérium na hře s vychýlenou mincí
 =========================================
-Skript k článku Stonky Lab. Reprodukuje všechna čísla z článku.
+Skript k článku Stonky Lab. Kreslí graf z článku a počítá jeho základní čísla,
+všechna ostatní čísla z článku počítá kelly_numbers.py.
 
-Hra: mince padá na hlavu v 60 % případů, sázíte na hlavu, výhra 1:1,
+Hra: na minci padá panna v 60 % hodů, sázíte na pannu, výhra 1:1,
 300 hodů, počáteční kapitál 25 dolarů. Přesně ta hra, kterou v roce 2016
 nechali hrát Haghani a Dewey (arxiv.org/abs/1701.01427).
 """
@@ -46,9 +47,10 @@ def zero_growth_fraction(p: float = P_WIN, b: float = PAYOFF) -> float:
 
 def drawdown_prob(dd: float, kelly_fraction: float) -> float:
     """
-    Pravděpodobnost, že kapitál někdy klesne o `dd` pod dosažené maximum.
+    Pravděpodobnost, že kapitál někdy klesne o `dd` pod dnešní hodnotu.
     Klasický výsledek pro spojitý případ: a**(2/c - 1), kde a = 1-dd
-    a c je násobek plného Kelly.
+    a c je násobek plného Kelly. Propad od průběžného vrcholu je
+    pravděpodobnější, ten simuluje kelly_numbers.py.
     """
     return (1 - dd) ** (2 / kelly_fraction - 1)
 
@@ -121,7 +123,8 @@ variants = {
 }
 
 print("\n" + "=" * 64)
-print(f"MONTE CARLO: {N_PATHS:,} hráčů, {N_FLIPS} hodů")
+n_paths_cz = f"{N_PATHS:,}".replace(",", " ")           # česky se tisíce oddělují mezerou
+print(f"MONTE CARLO: {n_paths_cz} hráčů, {N_FLIPS} hodů")
 print("=" * 64)
 
 bands = {}
@@ -148,7 +151,7 @@ ax1.axhline(START, color="gray", linestyle=":", alpha=0.7, label=f"vklad ${START
 ax1.set_yscale("log")
 ax1.set_xlabel("Počet hodů")
 ax1.set_ylabel("Kapitál (log)")
-ax1.set_title(f"Medián a pásmo 10-90 % z {N_PATHS:,} hráčů")
+ax1.set_title(f"Medián a pásmo 10-90 % z {n_paths_cz} hráčů")
 ax1.legend(loc="upper left")
 ax1.grid(True, alpha=0.3)
 
