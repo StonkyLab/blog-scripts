@@ -9,10 +9,13 @@ Strategie: Nakup, když RSI < 30, prodej když RSI > 70 nebo po N barech
 """
 
 import sys
+from pathlib import Path
 
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+from matplotlib.ticker import FuncFormatter
 from datetime import datetime
 
 # --en: English chart labels, saved as rsi_backtest_results_en.png (for the
@@ -20,6 +23,17 @@ from datetime import datetime
 EN = "--en" in sys.argv
 label = lambda cs, en: en if EN else cs
 CHART_FILE = 'rsi_backtest_results_en.png' if EN else 'rsi_backtest_results.png'
+
+
+def num(x: float, decimals: int = 0) -> str:
+    """Číslo v grafu: česky 1 234,5, s --en anglicky 1,234.5."""
+    s = f"{x:,.{decimals}f}".replace("-", "−")
+    return s if EN else s.replace(",", " ").replace(".", ",")
+
+
+def signed_pct(x: float) -> str:
+    """Výnos v procentech se znaménkem: +13,6 %, s --en +13.6%."""
+    return ("+" if x >= 0 else "") + num(x, 1) + ("%" if EN else " %")
 
 # =============================================================================
 # Konfigurace
@@ -171,62 +185,69 @@ else:
     buy_hold_return = (df['close'].iloc[-1] - df['close'].iloc[RSI_PERIOD]) / df['close'].iloc[RSI_PERIOD] * 100
 
 # =============================================================================
-# Vizualizace
+# Vizualizace (vzhled je společný pro všechny grafy v článcích: ../stonky.mplstyle)
 # =============================================================================
-fig, axes = plt.subplots(3, 1, figsize=(14, 10), gridspec_kw={'height_ratios': [2, 1, 1]})
-fig.suptitle('RSI Oversold Strategy Backtest - BTCUSDT 4h', fontsize=14, fontweight='bold')
+plt.style.use(Path(__file__).resolve().parent.parent / "stonky.mplstyle")
+INK = plt.rcParams["text.color"]
+MUTED = plt.rcParams["xtick.color"]
+DASHED = (0, (4, 3))
+thousands = FuncFormatter(lambda v, _: num(v))
 
-# 1. Equity křivka
-ax1 = axes[0]
-ax1.plot(equity_dates, equity_curve, label=f'RSI Strategy ({total_return:+.1f}%)', color='#2ecc71', linewidth=1.5)
+fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(8, 9.6), sharex=True,
+                                    gridspec_kw={'height_ratios': [1.7, 1, 1]})
+title = fig.suptitle(label('Backtest RSI strategie: BTCUSDT, 4h svíčky',
+                           'RSI strategy backtest: BTCUSDT, 4h candles'), ha='left')
 
-# Buy & Hold křivka
+# 1. Vývoj kapitálu: strategie proti prostému držení Bitcoinu
 buy_hold_curve = INITIAL_CAPITAL * (1 + (df['close'].iloc[RSI_PERIOD:] - df['close'].iloc[RSI_PERIOD]) / df['close'].iloc[RSI_PERIOD])
-ax1.plot(df['datetime'].iloc[RSI_PERIOD:], buy_hold_curve.values, label=f'Buy & Hold ({buy_hold_return:+.1f}%)', 
-         color='#3498db', linewidth=1.5, alpha=0.7)
-
-ax1.axhline(y=INITIAL_CAPITAL, color='gray', linestyle='--', alpha=0.5, label=label('Počáteční kapitál', 'Starting capital'))
+ax1.plot(df['datetime'].iloc[RSI_PERIOD:], buy_hold_curve.values, color='C1', linewidth=1.5,
+         label=label(f'Držení Bitcoinu ({signed_pct(buy_hold_return)})',
+                     f'Holding Bitcoin ({signed_pct(buy_hold_return)})'))
+ax1.plot(equity_dates, equity_curve, color='C0',
+         label=label(f'RSI strategie ({signed_pct(total_return)})',
+                     f'RSI strategy ({signed_pct(total_return)})'))
+ax1.axhline(y=INITIAL_CAPITAL, color=MUTED, linestyle=DASHED, linewidth=1.5,
+            label=label(f'Počáteční kapitál {num(INITIAL_CAPITAL)} $',
+                        f'Starting capital ${num(INITIAL_CAPITAL)}'))
+ax1.fill_between(equity_dates, equity_curve, INITIAL_CAPITAL,
+                 where=[e < INITIAL_CAPITAL for e in equity_curve],
+                 color='C3', alpha=0.25, linewidth=0)
+ax1.fill_between(equity_dates, equity_curve, INITIAL_CAPITAL,
+                 where=[e >= INITIAL_CAPITAL for e in equity_curve],
+                 color='C0', alpha=0.2, linewidth=0)
+ax1.yaxis.set_major_formatter(thousands)
 ax1.set_ylabel(label('Kapitál ($)', 'Capital ($)'))
-ax1.set_title(label('Equity křivka', 'Equity curve'))
+ax1.set_title(label('Vývoj kapitálu', 'Capital'))
 ax1.legend(loc='upper left')
-ax1.grid(True, alpha=0.3)
-ax1.fill_between(equity_dates, equity_curve, INITIAL_CAPITAL, 
-                  where=[e < INITIAL_CAPITAL for e in equity_curve], 
-                  color='red', alpha=0.2)
-ax1.fill_between(equity_dates, equity_curve, INITIAL_CAPITAL, 
-                  where=[e >= INITIAL_CAPITAL for e in equity_curve], 
-                  color='green', alpha=0.2)
 
-# 2. Cena BTC
-ax2 = axes[1]
-ax2.plot(df['datetime'], df['close'], color='#f39c12', linewidth=0.8)
-ax2.set_ylabel(label('BTC Cena ($)', 'BTC price ($)'))
-ax2.set_title(label('BTCUSDT cena', 'BTCUSDT price'))
-ax2.grid(True, alpha=0.3)
-
-# Označení obchodů
+# 2. Cena BTC a obchody strategie
+ax2.plot(df['datetime'], df['close'], color='C1', linewidth=1)
+ax2.yaxis.set_major_formatter(thousands)
+ax2.set_ylabel(label('Cena BTC ($)', 'BTC price ($)'))
+ax2.set_title(label('Cena BTCUSDT a obchody strategie (zeleně ziskové, červeně ztrátové)',
+                    'BTCUSDT price and the strategy\'s trades (green winning, red losing)'))
 if len(trades_df) > 0:
     for _, trade in trades_df.iterrows():
-        color = 'green' if trade['pnl_pct'] > 0 else 'red'
-        ax2.axvspan(trade['entry_date'], trade['exit_date'], alpha=0.2, color=color)
+        ax2.axvspan(trade['entry_date'], trade['exit_date'], alpha=0.4, linewidth=0,
+                    color='C0' if trade['pnl_pct'] > 0 else 'C3')
 
 # 3. RSI
-ax3 = axes[2]
-ax3.plot(df['datetime'], df['rsi'], color='#9b59b6', linewidth=0.8)
-ax3.axhline(y=RSI_OVERSOLD, color='green', linestyle='--', alpha=0.7, label=f'Oversold ({RSI_OVERSOLD})')
-ax3.axhline(y=RSI_OVERBOUGHT, color='red', linestyle='--', alpha=0.7, label=f'Overbought ({RSI_OVERBOUGHT})')
-ax3.axhline(y=50, color='gray', linestyle=':', alpha=0.5)
-ax3.fill_between(df['datetime'], df['rsi'], RSI_OVERSOLD, 
-                  where=df['rsi'] < RSI_OVERSOLD, color='green', alpha=0.3)
-ax3.set_ylabel('RSI')
-ax3.set_xlabel(label('Datum', 'Date'))
-ax3.set_title(label('RSI indikátor', 'RSI indicator'))
+ax3.plot(df['datetime'], df['rsi'], color=MUTED, linewidth=0.6)
+ax3.fill_between(df['datetime'], df['rsi'], RSI_OVERSOLD,
+                 where=df['rsi'] < RSI_OVERSOLD, color='C0', alpha=0.5, linewidth=0)
+for level in (RSI_OVERSOLD, RSI_OVERBOUGHT):
+    ax3.axhline(y=level, color=INK, linestyle=DASHED, linewidth=1.5)
 ax3.set_ylim(0, 100)
-ax3.legend(loc='upper right')
-ax3.grid(True, alpha=0.3)
+ax3.set_yticks([0, RSI_OVERSOLD, 50, RSI_OVERBOUGHT, 100])
+ax3.set_ylabel('RSI')
+ax3.set_title(label(f'RSI ({RSI_PERIOD}): nákup pod {RSI_OVERSOLD}, prodej nad {RSI_OVERBOUGHT} nebo po {MAX_HOLDING_BARS} svíčkách',
+                    f'RSI ({RSI_PERIOD}): buy below {RSI_OVERSOLD}, sell above {RSI_OVERBOUGHT} or after {MAX_HOLDING_BARS} candles'))
+ax3.xaxis.set_major_locator(mdates.YearLocator())
+ax3.xaxis.set_major_formatter(mdates.DateFormatter('%Y'))
 
-plt.tight_layout()
-plt.savefig(CHART_FILE, dpi=150, bbox_inches='tight')
+fig.draw_without_rendering()
+title.set_x(ax1.get_position().x0)        # nadpis zarovnaný s levým okrajem grafu
+plt.savefig(CHART_FILE)
 print(f"\n📊 Graf uložen: {CHART_FILE}")
 
 # =============================================================================

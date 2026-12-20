@@ -10,8 +10,32 @@ Hra: na minci padá panna v 60 % hodů, sázíte na pannu, výhra 1:1,
 nechali hrát Haghani a Dewey (arxiv.org/abs/1701.01427).
 """
 
+import sys
+from pathlib import Path
+
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FuncFormatter
+
+# --en: anglické popisky grafu, uloží se jako kelly_criterion_en.png (pro anglickou
+# verzi článku). Výpočet i výpisy jsou v obou případech stejné.
+EN = "--en" in sys.argv
+tr = lambda cs, en: en if EN else cs   # text grafu česky, nebo anglicky
+CHART_FILE = "kelly_criterion_en.png" if EN else "kelly_criterion.png"
+
+
+def num(x: float, decimals: int = 0) -> str:
+    """Číslo v grafu: česky 1 234,5, s --en anglicky 1,234.5."""
+    s = f"{x:,.{decimals}f}".replace("-", "−")
+    return s if EN else s.replace(",", " ").replace(".", ",")
+
+
+def pct(x: float, decimals: int = 0) -> str:
+    return num(100 * x, decimals) + ("%" if EN else " %")
+
+
+def money(x: float, decimals: int = 0) -> str:
+    return "$" + num(x, decimals) if EN else num(x, decimals) + " $"
 
 # =============================================================================
 # Konfigurace
@@ -137,40 +161,62 @@ for label, f in variants.items():
           f"pod vkladem {np.mean(final < START):>5.1%}")
 
 # =============================================================================
-# Grafy
+# Grafy (vzhled je společný pro všechny grafy v článcích: ../stonky.mplstyle)
 # =============================================================================
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5.5))
+plt.style.use(Path(__file__).resolve().parent.parent / "stonky.mplstyle")
+INK = plt.rcParams["text.color"]
+MUTED = plt.rcParams["xtick.color"]
+DASHED = (0, (4, 3))
 
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 8.4))
+title = fig.suptitle(tr("Mince 60 ku 40: kapitál a růst podle velikosti sázky",
+                           "A 60/40 coin: capital and growth by bet size"), ha="left")
+
+# 1. Vývoj kapitálu
 x = np.arange(1, N_FLIPS + 1)
-for (label, f), color in zip(variants.items(), ("#9b59b6", "#27ae60", "#e74c3c")):
+names = (tr("Poloviční Kelly (10 %)", "Half Kelly (10%)"),
+         tr("Kelly (20 %)", "Kelly (20%)"),
+         tr("Dvojnásobný Kelly (40 %)", "Double Kelly (40%)"))
+for (key, f), name, color in zip(variants.items(), names, ("C1", "C0", "C2")):
     # Mediánová trajektorie analyticky - simulovaný medián skáče po celých
     # počtech výher a v grafu se to projeví jako pila.
-    ax1.plot(x, START * np.exp(x * growth_rate(f)), label=label, color=color, linewidth=1.8)
-    ax1.fill_between(x, bands[label][0], bands[label][1], color=color, alpha=0.12)
-ax1.axhline(START, color="gray", linestyle=":", alpha=0.7, label=f"vklad ${START:.0f}")
+    ax1.plot(x, START * np.exp(x * growth_rate(f)), label=name, color=color)
+    ax1.fill_between(x, bands[key][0], bands[key][1], color=color, alpha=0.12, linewidth=0)
+ax1.axhline(START, color=MUTED, linestyle=DASHED, linewidth=1.5,
+            label=tr(f"Vklad {money(START)}", f"Stake {money(START)}"))
 ax1.set_yscale("log")
-ax1.set_xlabel("Počet hodů")
-ax1.set_ylabel("Kapitál (log)")
-ax1.set_title(f"Medián a pásmo 10-90 % z {n_paths_cz} hráčů")
-ax1.legend(loc="upper left")
-ax1.grid(True, alpha=0.3)
+ax1.yaxis.set_major_formatter(
+    FuncFormatter(lambda v, _: money(v, max(0, -int(np.floor(np.log10(v)))))))
+ax1.set_xlabel(tr("Počet hodů", "Number of flips"))
+ax1.set_ylabel(tr("Kapitál (logaritmická osa)", "Capital (log scale)"))
+ax1.set_title(tr(f"Medián a pásmo 10–90 % z {num(N_PATHS)} hráčů",
+                    f"Median and the 10–90% band of {num(N_PATHS)} players"))
+ax1.legend(loc="upper left", ncol=2)
 
+# 2. Tempo růstu podle velikosti sázky
 grid = np.linspace(0.001, 0.75, 400)
 g = growth_rate(grid)
-ax2.plot(grid, g, color="#2c3e50", linewidth=2)
-ax2.axhline(0, color="gray", linewidth=0.8)
-ax2.axvline(F_KELLY, color="#27ae60", linestyle="--", label=f"Kelly ({F_KELLY:.0%})")
-ax2.axvline(f_zero, color="#e74c3c", linestyle="--", label=f"nulový růst ({f_zero:.0%})")
-ax2.fill_between(grid, g, 0, where=g < 0, color="#e74c3c", alpha=0.15)
-ax2.set_xlabel("Vsazený podíl kapitálu")
-ax2.set_ylabel("Očekávaný růst na jeden hod")
-ax2.set_title("Vlevo od optima mírný svah, vpravo útes")
-ax2.legend()
-ax2.grid(True, alpha=0.3)
+ax2.axhline(0, color=plt.rcParams["axes.edgecolor"], linewidth=1)
+ax2.fill_between(grid, g, 0, where=g < 0, color="C3", alpha=0.12, linewidth=0)
+ax2.plot(grid, g, color=INK)
+for xv, text in ((F_KELLY, tr(f"Kelly {pct(F_KELLY)}", f"Kelly {pct(F_KELLY)}")),
+                 (f_zero, tr(f"nulový růst {pct(f_zero, 1)}", f"zero growth {pct(f_zero, 1)}"))):
+    ax2.axvline(xv, color=MUTED, linestyle=DASHED, linewidth=1.5)
+    ax2.annotate(text, (xv, -0.17), xytext=(6, 0), textcoords="offset points", va="center")
+ax2.annotate(tr("kapitál\ndlouhodobě\nklesá", "capital\nshrinks in the\nlong run"),
+             (0.745, -0.045), ha="right", va="center", multialignment="right", color=MUTED)
+ax2.set_ylim(-0.23, 0.04)
+ax2.xaxis.set_major_formatter(FuncFormatter(lambda v, _: pct(v)))
+ax2.yaxis.set_major_formatter(FuncFormatter(lambda v, _: pct(v)))
+ax2.set_xlabel(tr("Vsazený podíl kapitálu", "Fraction of capital bet"))
+ax2.set_ylabel(tr("Tempo růstu na jeden hod", "Growth rate per flip"))
+ax2.set_title(tr("Tempo růstu podle sázky: vlevo od optima mírný svah, vpravo útes",
+                    "Growth rate by bet size: a gentle slope on the left, a cliff on the right"))
 
-plt.tight_layout()
-plt.savefig("kelly_criterion.png", dpi=150, bbox_inches="tight")
-print("\n📊 Graf uložen: kelly_criterion.png")
+fig.draw_without_rendering()
+title.set_x(ax1.get_position().x0)        # nadpis zarovnaný s levým okrajem grafu
+plt.savefig(CHART_FILE)
+print(f"\n📊 Graf uložen: {CHART_FILE}")
 
 # =============================================================================
 # Kontrola: analytické optimum musí sedět s numerickým i se simulací
