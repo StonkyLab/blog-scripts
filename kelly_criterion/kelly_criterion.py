@@ -210,8 +210,7 @@ ax2.xaxis.set_major_formatter(FuncFormatter(lambda v, _: pct(v)))
 ax2.yaxis.set_major_formatter(FuncFormatter(lambda v, _: pct(v)))
 ax2.set_xlabel(tr("Vsazený podíl kapitálu", "Fraction of capital bet"))
 ax2.set_ylabel(tr("Tempo růstu na jeden hod", "Growth rate per flip"))
-ax2.set_title(tr("Tempo růstu podle sázky: vlevo od optima mírný svah, vpravo útes",
-                    "Growth rate by bet size: a gentle slope on the left, a cliff on the right"))
+ax2.set_title(tr("Tempo růstu podle velikosti sázky", "Growth rate by bet size"))
 
 fig.draw_without_rendering()
 title.set_x(ax1.get_position().x0)        # nadpis zarovnaný s levým okrajem grafu
